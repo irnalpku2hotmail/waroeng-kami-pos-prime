@@ -30,6 +30,8 @@ export interface CartItem {
   base_unit_name: string;
   base_unit_abbreviation: string;
   sale_units: SaleUnit[];
+  base_selling_price?: number;
+  price_variants?: any[];
 }
 
 export const getImageUrl = (imageUrl: string | null | undefined) => {
@@ -152,7 +154,8 @@ export const usePOS = () => {
       : null;
     if (!baseUnit) return { baseUnit: null, options: [] };
     const fetchedConversions = unitConversions.filter((conversion: any) => conversion.product_id === product.id);
-    const productConversions = fetchedConversions;
+    const cachedConversions = (product.unit_conversions || []).filter((conversion: any) => conversion.product_id === product.id);
+    const productConversions = fetchedConversions.length > 0 ? fetchedConversions : cachedConversions;
     const allUnits = units.length > 0 ? units : (nestedUnit?.name ? [{
       id: baseUnit.id,
       name: nestedUnit.name,
@@ -164,7 +167,7 @@ export const usePOS = () => {
     };
   };
 
-  const hydrateCartItems = (items: CartItem[]) => items.map((item) => {
+  const hydrateCartItems = (items: Partial<CartItem>[]): CartItem[] => items.map((item) => {
     const product = products.find((candidate: any) => candidate.id === item.product_id);
     const { baseUnit, options } = product
       ? getProductUnitOptions(product)
@@ -177,8 +180,19 @@ export const usePOS = () => {
     const factor = Number(item.conversion_factor || selectedUnit?.conversionFactor || 1);
     const soldQuantity = Number(item.sold_quantity || item.quantity);
     const baseQuantity = getBaseQuantity(soldQuantity, factor) ?? item.quantity;
-    return {
+    const unitPrice = Number(item.unit_price ?? product?.selling_price ?? 0);
+    const hydrated: CartItem = {
       ...item,
+      id: item.id || `${item.product_id || 'item'}-${Math.random().toString(36).slice(2)}`,
+      product_id: item.product_id || '',
+      name: item.name || product?.name || '',
+      image_url: item.image_url || product?.image_url || undefined,
+      quantity: soldQuantity,
+      unit_price: unitPrice,
+      total_price: Number(item.total_price ?? (unitPrice * soldQuantity)),
+      current_stock: Number(item.current_stock ?? product?.current_stock ?? 0),
+      price_variant: item.price_variant,
+      loyalty_points: Number(item.loyalty_points ?? product?.loyalty_points ?? 0),
       sale_unit_id: item.sale_unit_id || selectedUnit?.id || baseId,
       sale_unit_name: item.sale_unit_name || selectedUnit?.name || baseName,
       sale_unit_abbreviation: item.sale_unit_abbreviation || selectedUnit?.abbreviation || baseAbbreviation,
@@ -190,34 +204,11 @@ export const usePOS = () => {
       base_unit_name: baseName,
       base_unit_abbreviation: baseAbbreviation,
       sale_units: options.length > 0 ? options : item.sale_units || [],
+      base_selling_price: item.base_selling_price ?? product?.selling_price,
+      price_variants: item.price_variants ?? product?.price_variants ?? [],
     };
+    return hydrated;
   });
-
-  useEffect(() => {
-    if (cart.length === 0) return;
-    const refreshed = cart.map((item) => {
-      const product = products.find((candidate: any) => candidate.id === item.product_id);
-      if (!product) return item;
-      const { baseUnit, options } = getProductUnitOptions(product);
-      if (!baseUnit || options.length === 0) return item;
-      const selectedUnit = options.find((option) => option.id === item.sale_unit_id);
-      return {
-        ...item,
-        sale_unit_id: item.sale_unit_id || baseUnit.id,
-        sale_unit_name: item.sale_unit_name || selectedUnit?.name || baseUnit.name,
-        sale_unit_abbreviation: item.sale_unit_abbreviation || selectedUnit?.abbreviation || baseUnit.abbreviation,
-        conversion_factor: item.conversion_factor || selectedUnit?.conversionFactor || 1,
-        sold_quantity: item.sold_quantity || item.quantity,
-        sale_unit_price: item.sale_unit_price || item.unit_price,
-        base_quantity: item.base_quantity || getBaseQuantity(item.quantity, item.conversion_factor || 1) || item.quantity,
-        base_unit_id: item.base_unit_id || baseUnit.id,
-        base_unit_name: item.base_unit_name || baseUnit.name,
-        base_unit_abbreviation: item.base_unit_abbreviation || baseUnit.abbreviation,
-        sale_units: options,
-      };
-    });
-    if (refreshed.some((item, index) => item !== cart[index])) setCart(refreshed);
-  }, [products, units, unitConversions]);
 
   const getProductPrice = (product: any, baseQuantity: number) => {
     const price = getTierUnitPrice(product, baseQuantity);
@@ -227,9 +218,9 @@ export const usePOS = () => {
     return { price, variant };
   };
 
-  const getAvailableBaseStock = (productId: string) => {
+  const getAvailableBaseStock = (productId: string, fallbackStock = 0) => {
     const product = products.find((item: any) => item.id === productId);
-    return Number(product?.current_stock ?? cart.find((item) => item.product_id === productId)?.current_stock ?? 0);
+    return Number(product?.current_stock ?? cart.find((item) => item.product_id === productId)?.current_stock ?? fallbackStock);
   };
 
   const getOtherCartBaseQuantity = (productId: string, exceptLineId?: string, sourceCart: CartItem[] = cart) =>
@@ -265,7 +256,7 @@ export const usePOS = () => {
     // Use latest cart (ref) so rapid consecutive scans never lose increments
     const cart = cartRef.current;
     if (!Number.isSafeInteger(quantity) || quantity <= 0) return false;
-    const availableStock = getAvailableBaseStock(product.id);
+    const availableStock = getAvailableBaseStock(product.id, Number(product.current_stock || 0));
     const { baseUnit, options } = getProductUnitOptions(product);
     if (!baseUnit || options.length === 0) {
       toast({ title: 'Satuan dasar tidak tersedia', description: `Atur satuan dasar untuk ${product.name} di data produk.`, variant: 'destructive' });
@@ -311,6 +302,8 @@ export const usePOS = () => {
         base_unit_name: baseUnit.name,
         base_unit_abbreviation: baseUnit.abbreviation,
         sale_units: options,
+        base_selling_price: product.selling_price,
+        price_variants: product.price_variants || [],
       };
       const updated = [...cart, cartItem];
       setCart(repriceProductLines(updated, product.id, product));
@@ -339,14 +332,14 @@ export const usePOS = () => {
       toast({ title: 'Jumlah tidak sesuai', description: `Jumlah harus menghasilkan bilangan ${cartItem.base_unit_name}.`, variant: 'destructive' });
       return;
     }
-    const availableStock = getAvailableBaseStock(cartItem.product_id);
+    const availableStock = getAvailableBaseStock(cartItem.product_id, cartItem.current_stock);
     if (getOtherCartBaseQuantity(cartItem.product_id, lineId) + baseQuantity > availableStock) {
       toast({ title: 'Stok Tidak Mencukupi', description: `Stok tersedia: ${availableStock} ${cartItem.base_unit_abbreviation}.`, variant: 'destructive' });
       return;
     }
     const product = products.find((item: any) => item.id === cartItem.product_id) || {
-      selling_price: cartItem.unit_price,
-      price_variants: cartItem.price_variant ? [cartItem.price_variant] : [],
+      selling_price: cartItem.base_selling_price ?? cartItem.unit_price,
+      price_variants: cartItem.price_variants || [],
     };
     const updated = cart.map((item) => item.id === lineId
       ? { ...item, quantity: newQuantity, sold_quantity: newQuantity, base_quantity: baseQuantity }
@@ -366,7 +359,7 @@ export const usePOS = () => {
       toast({ title: 'Jumlah tidak sesuai', description: `Pilih jumlah yang menghasilkan bilangan ${cartItem.base_unit_name}.`, variant: 'destructive' });
       return;
     }
-    const availableStock = getAvailableBaseStock(cartItem.product_id);
+    const availableStock = getAvailableBaseStock(cartItem.product_id, cartItem.current_stock);
     if (getOtherCartBaseQuantity(cartItem.product_id, lineId) + baseQuantity > availableStock) {
       toast({ title: 'Stok Tidak Mencukupi', description: `Stok tersedia: ${availableStock} ${cartItem.base_unit_abbreviation}.`, variant: 'destructive' });
       return;
@@ -383,7 +376,7 @@ export const usePOS = () => {
           base_quantity: baseQuantity,
         }
       : item);
-    const pricingProduct = product || { selling_price: cartItem.unit_price, price_variants: [] };
+    const pricingProduct = product || { selling_price: cartItem.base_selling_price ?? cartItem.unit_price, price_variants: cartItem.price_variants || [] };
     setCart(repriceProductLines(updated, cartItem.product_id, pricingProduct));
   };
 
