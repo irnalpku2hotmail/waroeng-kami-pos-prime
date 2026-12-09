@@ -58,10 +58,24 @@ const RouteFallback = () => (
   </div>
 );
 
+const PRIVATE_PATHS = new Set([
+  '/dashboard', '/products', '/categories', '/suppliers', '/customers', '/purchases', '/returns',
+  '/pos', '/reports', '/settings', '/expenses', '/profile', '/orders', '/flash-sales',
+  '/points-rewards', '/point-exchange', '/credit-management', '/user-management', '/user-locations',
+  '/inventory', '/notifications', '/search-analytics', '/bundles', '/reward-redemptions',
+  '/audit-report', '/stock-opname', '/order-history', '/wishlist', '/login', '/register',
+  '/.lovable/oauth/consent', '/account',
+]);
+
+const isPrivatePath = (pathname: string) => {
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return PRIVATE_PATHS.has(path) || /^\/(products|stock-opname)\/[^/]+$/.test(path);
+};
+
 function App() {
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
-  const isPublic = pathname === "/" || /^\/(product|bundle|search|category|brand)(\/|$)/.test(pathname);
+  const isPrivate = isPrivatePath(pathname);
 
   // Once the app is interactive, warm the most-used admin route chunks during idle time.
   useEffect(() => {
@@ -70,7 +84,7 @@ function App() {
 
   return (
     <TooltipProvider>
-      <SiteHead isPrivate={!isPublic} />
+      <SiteHead isPrivate={isPrivate} />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
                 {/* Public routes */}

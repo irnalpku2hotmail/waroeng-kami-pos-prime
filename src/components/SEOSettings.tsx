@@ -36,7 +36,8 @@ const SEOSettings = () => {
           'seo_schema_type',
           'seo_google_analytics',
           'seo_google_tag_manager',
-          'local_seo_enabled', 'primary_area', 'city', 'province', 'country', 'service_areas', 'local_seo_description'
+          'local_seo_enabled', 'primary_area', 'city', 'province', 'country', 'service_areas', 'local_seo_description',
+          'store_phone', 'store_email', 'store_address', 'postal_code', 'latitude', 'longitude', 'opening_hours', 'social_profiles'
         ]);
       if (error) throw error;
       
@@ -120,6 +121,14 @@ const SEOSettings = () => {
       country: g('country'),
       service_areas: [...new Set(g('service_areas').split(/[\n,]/).map((x) => x.trim()).filter(Boolean))],
       local_seo_description: g('local_seo_description'),
+      store_phone: g('store_phone'),
+      store_email: g('store_email'),
+      store_address: g('store_address'),
+      postal_code: g('postal_code'),
+      latitude: g('latitude') ? Number(g('latitude')) : null,
+      longitude: g('longitude') ? Number(g('longitude')) : null,
+      opening_hours: g('opening_hours'),
+      social_profiles: [...new Set(g('social_profiles').split(/[\n,]/).map((x) => x.trim()).filter(Boolean))],
     });
   };
 
@@ -336,6 +345,49 @@ const SEOSettings = () => {
                   <Input id={k} name={k} defaultValue={typeof settings?.[k] === 'string' ? settings[k] : ''} />
                 </div>
               ))}
+            </div>
+            <div className="space-y-3 border-t pt-4">
+              <h3 className="text-sm font-semibold">Informasi Bisnis untuk Schema</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="store_phone">Telepon Bisnis</Label>
+                  <Input id="store_phone" name="store_phone" type="tel" defaultValue={settings?.store_phone || ''} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="store_email">Email Bisnis</Label>
+                  <Input id="store_email" name="store_email" type="email" defaultValue={settings?.store_email || ''} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="store_address">Alamat Jalan</Label>
+                  <Input id="store_address" name="store_address" defaultValue={settings?.store_address || ''} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="postal_code">Kode Pos</Label>
+                  <Input id="postal_code" name="postal_code" defaultValue={settings?.postal_code || ''} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="latitude">Latitude</Label>
+                  <Input id="latitude" name="latitude" type="number" min="-90" max="90" step="any" defaultValue={settings?.latitude ?? ''} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="longitude">Longitude</Label>
+                  <Input id="longitude" name="longitude" type="number" min="-180" max="180" step="any" defaultValue={settings?.longitude ?? ''} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="opening_hours">Jam Operasional</Label>
+                <Textarea id="opening_hours" name="opening_hours" rows={3}
+                  defaultValue={typeof settings?.opening_hours === 'string' ? settings.opening_hours : ''}
+                  placeholder={'Monday-Friday 09:00-17:00\nSaturday 09:00-13:00'} />
+                <p className="text-xs text-muted-foreground">Satu jadwal per baris, contoh: Monday-Friday 09:00-17:00.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="social_profiles">Profil Sosial</Label>
+                <Textarea id="social_profiles" name="social_profiles" rows={3}
+                  defaultValue={Array.isArray(settings?.social_profiles) ? settings.social_profiles.join('\n') : typeof settings?.social_profiles === 'string' ? settings.social_profiles : ''}
+                  placeholder="https://instagram.com/namatoko" />
+                <p className="text-xs text-muted-foreground">Masukkan tautan profil publik, satu per baris.</p>
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="service_areas">Area Layanan</Label>

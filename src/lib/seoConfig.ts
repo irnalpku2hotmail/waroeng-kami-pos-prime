@@ -52,10 +52,77 @@ export interface SeoConfig {
   schemaType: SchemaType;
   favicon: { url: string; type: string } | null;
   local: { area: string; city: string; province: string; country: string; serviceAreas: string[]; description: string } | null;
+  business: {
+    telephone: string;
+    email: string;
+    streetAddress: string;
+    postalCode: string;
+    latitude: number | null;
+    longitude: number | null;
+    openingHours: ReturnType<typeof parseOpeningHours>;
+    socialProfiles: string[];
+  };
 }
 
 /** Replace "{site}" placeholder with the configured store name. */
 export const withSite = (text: string, siteName: string) => text.replace(/\{site\}/g, siteName);
+
+const DAY_ALIASES: Record<string, number> = {
+  mo: 0, mon: 0, monday: 0, senin: 0,
+  tu: 1, tue: 1, tues: 1, tuesday: 1, selasa: 1,
+  we: 2, wed: 2, wednesday: 2, rabu: 2,
+  th: 3, thu: 3, thur: 3, thurs: 3, thursday: 3, kamis: 3,
+  fr: 4, fri: 4, friday: 4, jumat: 4,
+  sa: 5, sat: 5, saturday: 5, sabtu: 5,
+  su: 6, sun: 6, sunday: 6, minggu: 6,
+};
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const parseOpeningHours = (value: unknown) => {
+  if (typeof value !== 'string') return [];
+  return value.split(/[\n;]/).map((line) => {
+    const match = line.trim().match(/^(.+?)\s+(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const [, daysText, openHour, openMinute, closeHour, closeMinute] = match;
+    const openH = Number(openHour), openM = Number(openMinute), closeH = Number(closeHour), closeM = Number(closeMinute);
+    if (openH > 23 || closeH > 23 || openM > 59 || closeM > 59) return null;
+
+    const indices = new Set<number>();
+    for (const token of daysText.split(/\s*[,/]\s*/)) {
+      const parts = token.split(/\s*-\s*/).map((part) => part.toLowerCase().replace(/\./g, '').trim());
+      const start = DAY_ALIASES[parts[0]];
+      const end = parts.length > 1 ? DAY_ALIASES[parts[1]] : start;
+      if (start === undefined || end === undefined) continue;
+      let day = start;
+      for (let count = 0; count < 7; count += 1) {
+        indices.add(day);
+        if (day === end) break;
+        day = (day + 1) % 7;
+      }
+    }
+    if (!indices.size) return null;
+    return {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: [...indices].sort((a, b) => a - b).map((index) => `https://schema.org/${DAY_NAMES[index]}`),
+      opens: `${String(openH).padStart(2, '0')}:${String(openM).padStart(2, '0')}`,
+      closes: `${String(closeH).padStart(2, '0')}:${String(closeM).padStart(2, '0')}`,
+    };
+  }).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+};
+
+const parseSocialProfiles = (value: unknown) => {
+  const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\n,]/) : [];
+  return [...new Set(values.map(str).filter((url) => {
+    try { return ['http:', 'https:'].includes(new URL(url).protocol); } catch { return false; }
+  }))];
+};
+
+const parseCoordinate = (value: unknown, min: number, max: number): number | null => {
+  const raw = str(value);
+  if (!raw) return null;
+  const coordinate = Number(raw);
+  return Number.isFinite(coordinate) && coordinate >= min && coordinate <= max ? coordinate : null;
+};
 
 export const resolveSeoConfig = (s: Record<string, any> | undefined): SeoConfig => {
   s = s || {};
@@ -93,6 +160,16 @@ export const resolveSeoConfig = (s: Record<string, any> | undefined): SeoConfig 
     schemaType: (SCHEMA_TYPES as readonly string[]).includes(schemaRaw) ? (schemaRaw as SchemaType) : 'Store',
     favicon: /^https:\/\//.test(favUrl) ? { url: favUrl, type: str(fav?.type) || 'image/png' } : null,
     local,
+    business: {
+      telephone: str(s.store_phone),
+      email: str(s.store_email),
+      streetAddress: str(s.store_address),
+      postalCode: str(s.postal_code),
+      latitude: parseCoordinate(s.latitude, -90, 90),
+      longitude: parseCoordinate(s.longitude, -180, 180),
+      openingHours: parseOpeningHours(s.opening_hours),
+      socialProfiles: parseSocialProfiles(s.social_profiles),
+    },
   };
 };
 
@@ -113,16 +190,28 @@ export const buildSiteJsonLd = (cfg: SeoConfig) => {
     ...(cfg.favicon ? { logo: cfg.favicon.url } : {}),
     ...(cfg.ogImage ? { image: cfg.ogImage } : {}),
   };
+  const business = cfg.business;
+  if (business.telephone) entity.telephone = business.telephone;
+  if (business.email) entity.email = business.email;
+  if (business.latitude !== null && business.longitude !== null) {
+    entity.geo = { '@type': 'GeoCoordinates', latitude: business.latitude, longitude: business.longitude };
+  }
+  if (business.openingHours.length) entity.openingHoursSpecification = business.openingHours;
+  if (business.socialProfiles.length) entity.sameAs = business.socialProfiles;
   const l = cfg.local;
-  if (l) {
-    const address = {
-      '@type': 'PostalAddress',
-      ...(l.area ? { addressLocality: l.city ? `${l.area}, ${l.city}` : l.area } : l.city ? { addressLocality: l.city } : {}),
-      ...(l.province ? { addressRegion: l.province } : {}),
-      ...(l.country ? { addressCountry: l.country } : {}),
-    };
+  const address: Record<string, string> = {
+    '@type': 'PostalAddress',
+    ...(business.streetAddress ? { streetAddress: business.streetAddress } : {}),
+    ...(business.postalCode ? { postalCode: business.postalCode } : {}),
+    ...(l?.area ? { addressLocality: l.city ? `${l.area}, ${l.city}` : l.area } : l?.city ? { addressLocality: l.city } : {}),
+    ...(l?.province ? { addressRegion: l.province } : {}),
+    ...(l?.country ? { addressCountry: l.country } : {}),
+  };
+  if (Object.keys(address).length > 1) {
     if (cfg.schemaType === 'Organization') entity.location = { '@type': 'Place', address };
     else entity.address = address;
+  }
+  if (l) {
     const served = l.serviceAreas.length ? l.serviceAreas : [l.area].filter(Boolean);
     if (served.length) entity.areaServed = served.map((n) => ({ '@type': 'Place', name: l.city ? `${n}, ${l.city}` : n }));
   }
