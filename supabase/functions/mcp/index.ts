@@ -3,66 +3,128 @@
 // supabase function: mcp
 // Bundled from src/lib/mcp/index.ts by @lovable.dev/mcp-js.
 // src/lib/mcp/index.ts
-import { defineMcp } from "npm:@lovable.dev/mcp-js@0.20.0";
+import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@0.20.0";
 
 // src/lib/mcp/tools/search-products.ts
 import { defineTool } from "npm:@lovable.dev/mcp-js@0.20.0";
-import { createClient } from "npm:@supabase/supabase-js@^2.50.0";
 import { z } from "npm:zod@^4";
+
+// src/lib/mcp/supabase.ts
+import { createClient } from "npm:@supabase/supabase-js@^2.120.0";
+function runtimeEnv(name) {
+  const runtime = globalThis;
+  return runtime.Deno?.env?.get?.(name) ?? runtime.process?.env?.[name];
+}
+function configuredEnv(names) {
+  for (const name of names) {
+    const value = runtimeEnv(name)?.trim();
+    if (value) return value;
+  }
+  return void 0;
+}
+function supabaseProjectUrl() {
+  const url = configuredEnv(["SUPABASE_URL", "VITE_SUPABASE_URL"]);
+  if (!url) throw new Error("Supabase URL is not configured.");
+  return url;
+}
+function supabasePublishableKey() {
+  const direct = configuredEnv([
+    "SUPABASE_PUBLISHABLE_KEY",
+    "VITE_SUPABASE_PUBLISHABLE_KEY"
+  ]);
+  if (direct) return direct;
+  const keyset = runtimeEnv("SUPABASE_PUBLISHABLE_KEYS");
+  if (keyset) {
+    try {
+      const parsed = JSON.parse(keyset);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const keys = parsed;
+        const key = [keys.default, ...Object.values(keys)].find(
+          (value) => typeof value === "string" && value.trim().startsWith("sb_publishable_")
+        );
+        if (key) return key.trim();
+      }
+    } catch {
+    }
+  }
+  const legacy = configuredEnv(["SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY"]);
+  if (legacy) return legacy;
+  throw new Error("Supabase publishable key is not configured.");
+}
+function supabaseForUser(ctx) {
+  const token = ctx.getToken();
+  if (!token || !ctx.isAuthenticated()) {
+    throw new Error("A verified OAuth token is required.");
+  }
+  return createClient(supabaseProjectUrl(), supabasePublishableKey(), {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+}
+function authenticatedSupabase(ctx) {
+  if (!ctx.isAuthenticated() || !ctx.getUserId()) return null;
+  return supabaseForUser(ctx);
+}
+
+// src/lib/mcp/tools/search-products.ts
 var search_products_default = defineTool({
   name: "search_products",
   title: "Search products",
-  description: "Search the LAPAU.ID product catalog by name, barcode, or tag. Returns id, name, selling price, current stock, category, and barcode.",
+  description: "Search the active TinggalKlik catalog by product name or barcode.",
   inputSchema: {
-    query: z.string().min(1).describe("Search text: product name, barcode, or tag."),
+    query: z.string().trim().min(1).max(100).describe("Product name or barcode."),
     limit: z.number().int().min(1).max(50).optional().describe("Max results to return (default 10).")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ query, limit }) => {
-    const supabase = createClient(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    );
-    const max = limit ?? 10;
-    const { data, error } = await supabase.from("products").select("id, name, selling_price, current_stock, barcode, categories(name)").or(`name.ilike.%${query}%,barcode.ilike.%${query}%`).limit(max);
-    if (error) {
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+  handler: async ({ query, limit }, ctx) => {
+    const supabase = authenticatedSupabase(ctx);
+    if (!supabase) {
+      return { content: [{ type: "text", text: "Authentication is required." }], isError: true };
     }
+    const max = limit ?? 10;
+    const pattern = `%${query}%`;
+    const [byName, byBarcode] = await Promise.all([
+      supabase.from("products").select("id, name, selling_price, current_stock, barcode, categories(name)").eq("is_active", true).ilike("name", pattern).limit(max),
+      supabase.from("products").select("id, name, selling_price, current_stock, barcode, categories(name)").eq("is_active", true).ilike("barcode", pattern).limit(max)
+    ]);
+    if (byName.error || byBarcode.error) {
+      return { content: [{ type: "text", text: "Product search is temporarily unavailable." }], isError: true };
+    }
+    const uniqueProducts = Array.from(
+      new Map([...byName.data ?? [], ...byBarcode.data ?? []].map((product) => [product.id, product])).values()
+    ).slice(0, max);
     return {
-      content: [{ type: "text", text: JSON.stringify(data ?? []) }],
-      structuredContent: { products: data ?? [] }
+      content: [{ type: "text", text: JSON.stringify(uniqueProducts) }],
+      structuredContent: { products: uniqueProducts }
     };
   }
 });
 
 // src/lib/mcp/tools/get-product.ts
 import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@0.20.0";
-import { createClient as createClient2 } from "npm:@supabase/supabase-js@^2.50.0";
 import { z as z2 } from "npm:zod@^4";
 var get_product_default = defineTool2({
   name: "get_product",
   title: "Get product details",
-  description: "Fetch full details for a single product by id or barcode.",
+  description: "Fetch customer-safe details for an active product by id or barcode.",
   inputSchema: {
     id: z2.string().uuid().optional().describe("Product UUID."),
-    barcode: z2.string().optional().describe("Product barcode.")
+    barcode: z2.string().trim().min(1).max(100).optional().describe("Product barcode.")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ id, barcode }) => {
+  handler: async ({ id, barcode }, ctx) => {
     if (!id && !barcode) {
       return { content: [{ type: "text", text: "Provide id or barcode." }], isError: true };
     }
-    const supabase = createClient2(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    );
-    let q = supabase.from("products").select("*, categories(name), brands(name)").limit(1);
-    q = id ? q.eq("id", id) : q.eq("barcode", barcode);
+    const supabase = authenticatedSupabase(ctx);
+    if (!supabase) {
+      return { content: [{ type: "text", text: "Authentication is required." }], isError: true };
+    }
+    let q = supabase.from("products").select("id, name, barcode, description, selling_price, current_stock, min_quantity, image_url, categories(name), product_brands(name)").eq("is_active", true).limit(1);
+    q = id ? q.eq("id", id) : q.eq("barcode", barcode ?? "");
     const { data, error } = await q.maybeSingle();
     if (error) {
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+      return { content: [{ type: "text", text: "Product details are temporarily unavailable." }], isError: true };
     }
     if (!data) {
       return { content: [{ type: "text", text: "Product not found." }], isError: true };
@@ -76,8 +138,26 @@ var get_product_default = defineTool2({
 
 // src/lib/mcp/tools/list-low-stock.ts
 import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@0.20.0";
-import { createClient as createClient3 } from "npm:@supabase/supabase-js@^2.50.0";
 import { z as z3 } from "npm:zod@^4";
+
+// src/lib/mcp/authorization.ts
+var STAFF_ROLES = /* @__PURE__ */ new Set([
+  "admin",
+  "manager",
+  "staff",
+  "cashier"
+]);
+async function staffSupabase(ctx) {
+  const userId = ctx.getUserId();
+  if (!ctx.isAuthenticated() || !userId) return null;
+  const client = supabaseForUser(ctx);
+  const { data, error } = await client.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (error) throw new Error("Could not verify staff access.");
+  if (!data || !STAFF_ROLES.has(data.role)) return null;
+  return client;
+}
+
+// src/lib/mcp/tools/list-low-stock.ts
 var list_low_stock_default = defineTool3({
   name: "list_low_stock_products",
   title: "List low-stock products",
@@ -87,15 +167,14 @@ var list_low_stock_default = defineTool3({
     limit: z3.number().int().min(1).max(100).optional().describe("Max results (default 25).")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ threshold, limit }) => {
-    const supabase = createClient3(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    );
+  handler: async ({ threshold, limit }, ctx) => {
+    const supabase = await staffSupabase(ctx);
+    if (!supabase) {
+      return { content: [{ type: "text", text: "A staff account is required." }], isError: true };
+    }
     const { data, error } = await supabase.from("products").select("id, name, current_stock, selling_price, barcode, categories(name)").lte("current_stock", threshold ?? 5).order("current_stock", { ascending: true }).limit(limit ?? 25);
     if (error) {
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+      return { content: [{ type: "text", text: "Low-stock data is temporarily unavailable." }], isError: true };
     }
     return {
       content: [{ type: "text", text: JSON.stringify(data ?? []) }],
@@ -106,7 +185,6 @@ var list_low_stock_default = defineTool3({
 
 // src/lib/mcp/tools/sales-summary.ts
 import { defineTool as defineTool4 } from "npm:@lovable.dev/mcp-js@0.20.0";
-import { createClient as createClient4 } from "npm:@supabase/supabase-js@^2.50.0";
 import { z as z4 } from "npm:zod@^4";
 var sales_summary_default = defineTool4({
   name: "sales_summary",
@@ -117,15 +195,14 @@ var sales_summary_default = defineTool4({
     end_date: z4.string().describe("ISO date, inclusive end, e.g. 2026-07-06.")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ start_date, end_date }) => {
-    const supabase = createClient4(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    );
+  handler: async ({ start_date, end_date }, ctx) => {
+    const supabase = await staffSupabase(ctx);
+    if (!supabase) {
+      return { content: [{ type: "text", text: "A staff account is required." }], isError: true };
+    }
     const { data, error } = await supabase.from("transactions").select("id, total, source, created_at").gte("created_at", `${start_date}T00:00:00Z`).lte("created_at", `${end_date}T23:59:59Z`);
     if (error) {
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+      return { content: [{ type: "text", text: "Sales data is temporarily unavailable." }], isError: true };
     }
     const rows = data ?? [];
     const revenue = rows.reduce((acc, r) => acc + Number(r.total ?? 0), 0);
@@ -146,10 +223,14 @@ var sales_summary_default = defineTool4({
 
 // src/lib/mcp/index.ts
 var mcp_default = defineMcp({
-  name: "lapau-id-mcp",
-  title: "LAPAU.ID MCP",
+  name: "tinggalklik",
+  title: "TinggalKlik",
   version: "0.1.0",
-  instructions: "Read-only tools for the LAPAU.ID retail app: search the product catalog, look up product details, list low-stock products, and summarize sales over a date range.",
+  instructions: "Read-only tools for TinggalKlik: search active products and retrieve product details. Staff accounts can also view low-stock products and sales summaries.",
+  auth: auth.oauth.issuer({
+    issuer: `https://${"fkqfdwxunnymmsutbeuu"}.supabase.co/auth/v1`,
+    acceptedAudiences: "authenticated"
+  }),
   tools: [search_products_default, get_product_default, list_low_stock_default, sales_summary_default]
 });
 

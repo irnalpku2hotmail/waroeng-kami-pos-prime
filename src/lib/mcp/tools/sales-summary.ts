@@ -1,6 +1,6 @@
 import { defineTool } from "@lovable.dev/mcp-js";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { staffSupabase } from "../authorization";
 
 export default defineTool({
   name: "sales_summary",
@@ -12,19 +12,19 @@ export default defineTool({
     end_date: z.string().describe("ISO date, inclusive end, e.g. 2026-07-06."),
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ start_date, end_date }) => {
-    const supabase = createClient(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+  handler: async ({ start_date, end_date }, ctx) => {
+    const supabase = await staffSupabase(ctx);
+    if (!supabase) {
+      return { content: [{ type: "text", text: "A staff account is required." }], isError: true };
+    }
+
     const { data, error } = await supabase
       .from("transactions")
       .select("id, total, source, created_at")
       .gte("created_at", `${start_date}T00:00:00Z`)
       .lte("created_at", `${end_date}T23:59:59Z`);
     if (error) {
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+      return { content: [{ type: "text", text: "Sales data is temporarily unavailable." }], isError: true };
     }
     const rows = data ?? [];
     const revenue = rows.reduce((acc, r: any) => acc + Number(r.total ?? 0), 0);

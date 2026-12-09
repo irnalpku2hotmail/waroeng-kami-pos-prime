@@ -43,6 +43,7 @@ const BundleDetail = lazy(() => import("./pages/BundleDetail"));
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const Login = lazy(() => import("./pages/auth/Login"));
 const Register = lazy(() => import("./pages/auth/Register"));
+const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const CustomerAccount = lazy(() => import("./pages/CustomerAccount"));
 const RewardRedemptions = lazy(() => import("./pages/RewardRedemptions"));
@@ -83,6 +84,7 @@ function App() {
                 <Route path="/brand/:slug" element={<CatalogPage kind="brand" />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
                 <Route path="/account" element={<CustomerAccount />} />
                 
                 {/* Protected routes */}

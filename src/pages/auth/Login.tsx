@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,8 +9,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { Store, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import SEO, { ROBOTS } from '@/components/SEO';
+import { oauthReturnPath } from '@/lib/oauth-return-path';
 
 const Login = () => {
+  const [searchParams] = useSearchParams();
+  const returnTo = searchParams.has('next') ? oauthReturnPath(searchParams.get('next')) : null;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,7 +22,7 @@ const Login = () => {
 
   if (user) {
     const staffRoles = ['admin', 'manager', 'staff', 'cashier'];
-    const target = profile && staffRoles.includes(profile.role) ? '/dashboard' : '/account';
+    const target = returnTo ?? (profile && staffRoles.includes(profile.role) ? '/dashboard' : '/account');
     return <Navigate to={target} replace />;
   }
 

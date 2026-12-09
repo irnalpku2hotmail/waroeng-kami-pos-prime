@@ -1,6 +1,6 @@
 import { defineTool } from "@lovable.dev/mcp-js";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { staffSupabase } from "../authorization";
 
 export default defineTool({
   name: "list_low_stock_products",
@@ -12,12 +12,12 @@ export default defineTool({
     limit: z.number().int().min(1).max(100).optional().describe("Max results (default 25)."),
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ threshold, limit }) => {
-    const supabase = createClient(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+  handler: async ({ threshold, limit }, ctx) => {
+    const supabase = await staffSupabase(ctx);
+    if (!supabase) {
+      return { content: [{ type: "text", text: "A staff account is required." }], isError: true };
+    }
+
     const { data, error } = await supabase
       .from("products")
       .select("id, name, current_stock, selling_price, barcode, categories(name)")
@@ -25,7 +25,7 @@ export default defineTool({
       .order("current_stock", { ascending: true })
       .limit(limit ?? 25);
     if (error) {
-      return { content: [{ type: "text", text: `Error: ${error.message}` }], isError: true };
+      return { content: [{ type: "text", text: "Low-stock data is temporarily unavailable." }], isError: true };
     }
     return {
       content: [{ type: "text", text: JSON.stringify(data ?? []) }],

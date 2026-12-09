@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,8 +10,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { Store, Mail, Lock, User, Eye, EyeOff, Phone, MapPin } from 'lucide-react';
 import SEO, { ROBOTS } from '@/components/SEO';
+import { oauthReturnPath } from '@/lib/oauth-return-path';
 
 const Register = () => {
+  const [searchParams] = useSearchParams();
+  const returnTo = searchParams.has('next') ? oauthReturnPath(searchParams.get('next')) : null;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -22,7 +25,7 @@ const Register = () => {
   const { signUp, user } = useAuth();
 
   if (user) {
-    return <Navigate to="/" />;
+    return <Navigate to={returnTo ?? '/'} replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -48,7 +51,8 @@ const Register = () => {
 
     setLoading(true);
 
-    const { error } = await signUp(email, password, fullName, 'buyer', phone, address);
+    const emailRedirectTo = returnTo ? new URL(returnTo, window.location.origin).href : undefined;
+    const { error } = await signUp(email, password, fullName, 'buyer', phone, address, emailRedirectTo);
 
     if (error) {
       toast({
