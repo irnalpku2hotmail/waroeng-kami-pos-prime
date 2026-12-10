@@ -21,7 +21,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useHardwareBarcodeScanner } from '@/hooks/useHardwareBarcodeScanner';
-import { Switch } from '@/components/ui/switch';
 const POS = () => {
   const pos = usePOS();
   const isMobile = useIsMobile();
@@ -293,18 +292,21 @@ const POS = () => {
           
           <DailySalesSummary />
 
-          <div className="flex items-center justify-between gap-2 rounded-md border bg-card px-3 py-2 text-xs">
-            <span className={hwMultiScan ? 'font-medium text-primary' : 'text-muted-foreground'}>
-              {hwMultiScan ? `● Hardware Multi Scan Aktif · ${hwScanCount} scan` : '○ Hardware Scanner Siap'}
-              {lastHwScan && <span className="ml-2 text-muted-foreground">Terakhir: {lastHwScan}</span>}
-            </span>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <span>Hardware Multi Scan</span>
-              <Switch checked={hwMultiScan} onCheckedChange={(v) => { setHwMultiScan(v); setHwScanCount(0); setLastHwScan(null); }} />
-            </label>
-          </div>
-          
-          <ProductSearch searchTerm={pos.searchTerm} setSearchTerm={pos.setSearchTerm} handleVoiceSearch={pos.handleVoiceSearch} searchInputRef={searchInputRef} voiceSearchRef={voiceSearchRef} />
+          <ProductSearch
+            searchTerm={pos.searchTerm}
+            setSearchTerm={pos.setSearchTerm}
+            handleVoiceSearch={pos.handleVoiceSearch}
+            searchInputRef={searchInputRef}
+            voiceSearchRef={voiceSearchRef}
+            hardwareMultiScan={hwMultiScan}
+            hardwareScanCount={hwScanCount}
+            onHardwareMultiScanChange={(enabled) => {
+              setHwMultiScan(enabled);
+              setHwScanCount(0);
+              setLastHwScan(null);
+            }}
+            lastScannedProduct={lastHwScan}
+          />
           <ProductGrid products={pos.products} isLoading={pos.isLoading} addToCart={pos.addToCart} />
 
           {/* Customer Favorites Button */}
