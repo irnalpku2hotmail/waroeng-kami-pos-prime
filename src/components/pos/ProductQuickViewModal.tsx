@@ -48,12 +48,12 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0 sm:rounded-lg">
+        <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12 text-left">
           <DialogTitle className="text-lg">Detail Produk</DialogTitle>
         </DialogHeader>
         
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4">
           {/* Product Image */}
           <div className="aspect-square w-full max-w-[200px] mx-auto bg-muted rounded-lg flex items-center justify-center overflow-hidden">
             {imageUrl ? (
@@ -136,7 +136,9 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </div>
           )}
 
-          {/* Add to Cart Button */}
+        </div>
+
+        <div className="shrink-0 space-y-2 border-t bg-background p-4">
           <Button
             className="w-full"
             onClick={handleAddToCart}
@@ -147,6 +149,14 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               ? 'Stok Habis' 
               : `Tambah ke Keranjang (Rp ${((product.selling_price || 0) * quantity).toLocaleString('id-ID')})`
             }
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => handleOpenChange(false)}
+          >
+            Tutup
           </Button>
         </div>
       </DialogContent>
