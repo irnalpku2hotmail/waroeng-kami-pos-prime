@@ -9,10 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
 import { Gift, Search, Star, Users } from 'lucide-react';
 import Layout from '@/components/Layout';
-import { useAuth } from '@/contexts/AuthContext';
 
 const PointExchange = () => {
-  const { user } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
   const queryClient = useQueryClient();
@@ -97,78 +95,14 @@ const PointExchange = () => {
   });
 
   const processExchange = useMutation({
-    mutationFn: async ({ customerId, rewardId, pointsCost, quantity }: any) => {
-      // Check if customer has enough points
-      const { data: customer, error: customerError } = await supabase
-        .from('customers')
-        .select('total_points')
-        .eq('id', customerId)
-        .single();
-
-      if (customerError) throw customerError;
-
-      if (customer.total_points < pointsCost) {
-        throw new Error('Customer tidak memiliki poin yang cukup');
-      }
-
-      // Get current reward stock
-      const { data: reward, error: rewardError } = await supabase
-        .from('rewards')
-        .select('stock_quantity')
-        .eq('id', rewardId)
-        .single();
-
-      if (rewardError) throw rewardError;
-
-      if (reward.stock_quantity < quantity) {
-        throw new Error('Stok reward tidak mencukupi');
-      }
-
-      // Create point exchange record
-      const { data: exchange, error: exchangeError } = await supabase
-        .from('point_exchanges')
-        .insert({
-          customer_id: customerId,
-          reward_id: rewardId,
-          points_used: pointsCost,
-          quantity: quantity,
-          total_points_cost: pointsCost,
-          processed_by: user?.id
-        })
-        .select()
-        .single();
-
-      if (exchangeError) throw exchangeError;
-
-      // Update customer points
-      const { error: updateError } = await supabase
-        .from('customers')
-        .update({ total_points: customer.total_points - pointsCost })
-        .eq('id', customerId);
-
-      if (updateError) throw updateError;
-
-      // Update reward stock
-      const { error: stockError } = await supabase
-        .from('rewards')
-        .update({ stock_quantity: reward.stock_quantity - quantity })
-        .eq('id', rewardId);
-
-      if (stockError) throw stockError;
-
-      // Create point transaction record
-      const { error: transactionError } = await supabase
-        .from('point_transactions')
-        .insert({
-          customer_id: customerId,
-          reward_id: rewardId,
-          points_change: -pointsCost,
-          description: `Penukaran reward`
-        });
-
-      if (transactionError) throw transactionError;
-
-      return exchange;
+    mutationFn: async ({ customerId, rewardId, quantity }: { customerId: string; rewardId: string; quantity: number }) => {
+      const { data, error } = await supabase.rpc('process_point_exchange', {
+        p_customer_id: customerId,
+        p_reward_id: rewardId,
+        p_quantity: quantity,
+      });
+      if (error) throw error;
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customers-search'] });
@@ -189,12 +123,9 @@ const PointExchange = () => {
       return;
     }
 
-    const totalPointsCost = reward.reward_items?.reduce((sum: number, item: any) => sum + item.points_required, 0) || 0;
-    
     processExchange.mutate({
       customerId: selectedCustomer.id,
       rewardId: reward.id,
-      pointsCost: totalPointsCost,
       quantity: 1
     });
   };

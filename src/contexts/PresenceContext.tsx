@@ -17,8 +17,6 @@ export const PresenceProvider = ({ children }: { children: React.ReactNode }) =>
       return;
     }
 
-    console.log('Setting up presence tracking for user:', user.id);
-
     const channel = supabase.channel('online-users', {
       config: {
         presence: {
@@ -31,34 +29,28 @@ export const PresenceProvider = ({ children }: { children: React.ReactNode }) =>
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState();
         const count = Object.keys(state).length;
-        console.log('Presence sync - online users count:', count, 'state:', state);
         setOnlineUsers(count);
       })
-      .on('presence', { event: 'join' }, ({ key, newPresences }) => {
-        console.log('User joined:', key, newPresences);
+      .on('presence', { event: 'join' }, () => {
         const state = channel.presenceState();
         setOnlineUsers(Object.keys(state).length);
       })
-      .on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
-        console.log('User left:', key, leftPresences);
+      .on('presence', { event: 'leave' }, () => {
         const state = channel.presenceState();
         setOnlineUsers(Object.keys(state).length);
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
-          console.log('Presence channel subscribed, tracking user presence');
           const trackResult = await channel.track({ 
             user_id: user.id,
             online_at: new Date().toISOString(),
-            email: user.email 
           });
-          console.log('Track result:', trackResult);
+          if (trackResult !== 'ok') setOnlineUsers(Object.keys(channel.presenceState()).length);
           
           // Get initial state after tracking
           setTimeout(() => {
             const state = channel.presenceState();
             const count = Object.keys(state).length;
-            console.log('Initial presence state after track:', count, state);
             if (count > 0) {
               setOnlineUsers(count);
             }
@@ -67,7 +59,6 @@ export const PresenceProvider = ({ children }: { children: React.ReactNode }) =>
       });
 
     return () => {
-      console.log('Cleaning up presence tracking');
       supabase.removeChannel(channel);
     };
   }, [user]);

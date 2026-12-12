@@ -103,9 +103,18 @@ const ExpenseForm = ({ expense, onSuccess, onClose }: ExpenseFormProps) => {
       toUpload = (await optimizeImage(file, 'receipt')).file;
     }
     const { OPTIMIZED_CACHE_CONTROL } = await import('@/utils/imageOptimization');
-    const fileExt = toUpload.name.split('.').pop();
+    if (!user?.id) throw new Error('User tidak terautentikasi');
+    const fileExt = toUpload.type === 'application/pdf'
+      ? 'pdf'
+      : toUpload.type === 'image/jpeg'
+        ? 'jpg'
+        : toUpload.type === 'image/png'
+          ? 'png'
+          : toUpload.type === 'image/webp'
+            ? 'webp'
+            : 'img';
     const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-    const filePath = `${fileName}`;
+    const filePath = `${user.id}/${fileName}`;
 
     const { error: uploadError } = await supabase.storage
       .from('expense-receipts')
@@ -119,11 +128,7 @@ const ExpenseForm = ({ expense, onSuccess, onClose }: ExpenseFormProps) => {
       throw uploadError;
     }
 
-    const { data } = supabase.storage
-      .from('expense-receipts')
-      .getPublicUrl(filePath);
-
-    return data.publicUrl;
+    return filePath;
   };
 
   const createExpense = useMutation({
@@ -298,7 +303,7 @@ const ExpenseForm = ({ expense, onSuccess, onClose }: ExpenseFormProps) => {
         <div className="flex items-center gap-4">
           {receiptPreview ? (
             <div className="relative">
-              {receiptPreview.startsWith('data:image') || receiptPreview.includes('image') ? (
+              {receiptPreview.startsWith('data:image') || /\.(?:jpe?g|png|gif|webp)(?:[?#].*)?$/i.test(receiptPreview) ? (
                 <img 
                   src={receiptPreview} 
                   alt="Receipt preview" 

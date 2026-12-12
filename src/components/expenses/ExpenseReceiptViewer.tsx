@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Download, FileText, X } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { createExpenseReceiptSignedUrl } from '@/lib/expenseReceiptStorage';
+import { getExpenseReceiptPath } from '@/lib/expenseReceiptPaths';
 
 interface ExpenseReceiptViewerProps {
   open: boolean;
@@ -11,35 +12,20 @@ interface ExpenseReceiptViewerProps {
   title: string;
 }
 
-const BUCKET = 'expense-receipts';
-
-/** Receipts live in a private bucket — resolve a short-lived signed URL for viewing. */
-const extractPath = (url: string) => {
-  const marker = `/${BUCKET}/`;
-  const idx = url.indexOf(marker);
-  return idx === -1 ? null : url.slice(idx + marker.length).split('?')[0];
-};
-
 const ExpenseReceiptViewer = ({ open, onOpenChange, receipt_url, title }: ExpenseReceiptViewerProps) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setSignedUrl(null);
+    setLoadError(false);
     if (!open || !receipt_url) {
-      setSignedUrl(null);
       return;
     }
-    const path = extractPath(receipt_url);
-    if (!path) {
-      setSignedUrl(receipt_url);
-      return;
-    }
-    supabase.storage
-      .from(BUCKET)
-      .createSignedUrl(decodeURIComponent(path), 60 * 10)
-      .then(({ data }) => {
-        if (active) setSignedUrl(data?.signedUrl || null);
-      });
+    createExpenseReceiptSignedUrl(receipt_url)
+      .then((url) => { if (active) setSignedUrl(url); })
+      .catch(() => { if (active) setLoadError(true); });
     return () => {
       active = false;
     };
@@ -47,10 +33,11 @@ const ExpenseReceiptViewer = ({ open, onOpenChange, receipt_url, title }: Expens
 
   if (!receipt_url) return null;
 
-  const isPDF = receipt_url.toLowerCase().endsWith('.pdf') || receipt_url.includes('application/pdf');
+  const receiptPath = getExpenseReceiptPath(receipt_url, import.meta.env.VITE_SUPABASE_URL) || '';
+  const isPDF = receiptPath.toLowerCase().endsWith('.pdf');
 
   const handleDownload = () => {
-    if (signedUrl) window.open(signedUrl, '_blank');
+    if (signedUrl) window.open(signedUrl, '_blank', 'noopener,noreferrer');
   };
 
 
@@ -84,6 +71,8 @@ const ExpenseReceiptViewer = ({ open, onOpenChange, receipt_url, title }: Expens
               alt={title}
               className="w-full h-auto rounded-lg"
             />
+          ) : loadError ? (
+            <p className="text-center text-sm text-destructive py-8">Bukti tidak dapat dibuka. Periksa akses atau unggah ulang.</p>
           ) : (
             <p className="text-center text-sm text-muted-foreground py-8">Memuat bukti...</p>
           )}

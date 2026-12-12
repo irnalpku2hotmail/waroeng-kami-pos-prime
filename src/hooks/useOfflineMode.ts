@@ -146,30 +146,12 @@ export const useOfflineMode = () => {
 
       if (itemsError) throw itemsError;
 
-      // Update customer points if applicable
-      if (transaction.customer_id && transaction.points_earned > 0) {
-        const { data: customerData } = await supabase
-          .from('customers')
-          .select('total_points, total_spent')
-          .eq('id', transaction.customer_id)
-          .single();
-
-        if (customerData) {
-          await supabase
-            .from('customers')
-            .update({
-              total_points: (customerData.total_points || 0) + transaction.points_earned,
-              total_spent: (customerData.total_spent || 0) + transaction.total_amount,
-            })
-            .eq('id', transaction.customer_id);
-
-          await supabase.from('point_transactions').insert({
-            customer_id: transaction.customer_id,
-            transaction_id: transactionData.id,
-            points_change: transaction.points_earned,
-            description: `Pembelian ${transaction.transaction_number} (offline sync)`,
-          });
-        }
+      if (transaction.customer_id) {
+        const { error: pointsError } = await supabase.rpc(
+          'apply_pos_transaction_loyalty',
+          { p_transaction_id: transactionData.id },
+        );
+        if (pointsError) throw pointsError;
       }
 
       return true;

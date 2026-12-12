@@ -1,4 +1,4 @@
-
+import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { Calendar, Tag, User, FileText, Link as LinkIcon } from 'lucide-react';
+import { createExpenseReceiptSignedUrl } from '@/lib/expenseReceiptStorage';
 
 interface ExpenseDetailsModalProps {
   expense: any;
@@ -20,6 +21,22 @@ interface ExpenseDetailsModalProps {
 }
 
 const ExpenseDetailsModal = ({ expense, open, onOpenChange }: ExpenseDetailsModalProps) => {
+  const [signedReceiptUrl, setSignedReceiptUrl] = useState<string | null>(null);
+  const [receiptLoadError, setReceiptLoadError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setSignedReceiptUrl(null);
+    setReceiptLoadError(false);
+    if (!open || !expense?.receipt_url) return () => { active = false; };
+
+    createExpenseReceiptSignedUrl(expense.receipt_url)
+      .then((url) => { if (active) setSignedReceiptUrl(url); })
+      .catch(() => { if (active) setReceiptLoadError(true); });
+
+    return () => { active = false; };
+  }, [open, expense?.receipt_url]);
+
   if (!expense) return null;
 
   const getCategoryLabel = (category: string) => {
@@ -72,9 +89,15 @@ const ExpenseDetailsModal = ({ expense, open, onOpenChange }: ExpenseDetailsModa
               <div className="flex items-center gap-3">
                 <LinkIcon className="h-4 w-4 text-gray-500" />
                 <span className="font-semibold w-28">Bukti</span>
-                <a href={expense.receipt_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                  Lihat Bukti
-                </a>
+                {signedReceiptUrl ? (
+                  <a href={signedReceiptUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                    Lihat Bukti
+                  </a>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {receiptLoadError ? 'Bukti tidak dapat dibuka' : 'Menyiapkan tautan aman…'}
+                  </span>
+                )}
               </div>
             )}
           </div>

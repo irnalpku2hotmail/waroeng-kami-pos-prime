@@ -14,8 +14,8 @@ export const AIAgentButton = ({ className, variant = 'default' }: AIAgentButtonP
   const [open, setOpen] = useState(false);
   const { profile } = useAuth();
 
-  // Only show for admin, manager, staff roles
-  const allowedRoles = ['admin', 'manager', 'staff'];
+  // Business reports contain financial and customer details.
+  const allowedRoles = ['admin', 'manager'];
   if (!profile || !allowedRoles.includes(profile.role)) {
     return null;
   }

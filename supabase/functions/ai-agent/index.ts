@@ -1,10 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { GatewayError, streamChatCompletion, type ChatRequest } from "npm:@lovable.dev/ai-gateway@0.2.1";
+import type {} from "../_shared/ai-gateway/models.d.ts";
+import { parseAiAgentRequest } from "../_shared/ai-agent-validation.ts";
 
 interface AnalyticsData {
   products: any[];
@@ -190,79 +189,94 @@ ${data.customers.slice(0, 5).map((c, i) => `${i + 1}. ${c.name}: Rp ${c.total_sp
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response("ok", { headers: corsHeaders });
   }
 
+  const jsonResponse = (body: unknown, status: number) => new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  const authorization = req.headers.get("Authorization");
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return jsonResponse({ error: "Unauthorized" }, 401);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !anonKey) return jsonResponse({ error: "Service temporarily unavailable" }, 503);
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+  });
+
+  const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(token);
+  const userId = claimsData?.claims?.sub;
+  if (claimsError || typeof userId !== "string") {
+    return jsonResponse({ error: "Unauthorized" }, 401);
+  }
+
+  const { data: profile, error: profileError } = await userClient
+    .from("profiles")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError || !profile || !["admin", "manager"].includes(profile.role)) {
+    return jsonResponse({ error: "Forbidden" }, 403);
+  }
+
+  let requestJson: unknown;
   try {
-    const { message, conversationHistory = [] } = await req.json();
-    
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
-    }
+    const rawBody = await req.text();
+    if (rawBody.length > 64 * 1024) return jsonResponse({ error: "Request body too large" }, 413);
+    requestJson = JSON.parse(rawBody);
+  } catch {
+    return jsonResponse({ error: "Invalid request body" }, 400);
+  }
 
-    // Create Supabase client
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+  const parsed = parseAiAgentRequest(requestJson);
+  if (!parsed.success) {
+    return jsonResponse({ error: "Invalid request", fields: parsed.error.flatten().fieldErrors }, 400);
+  }
 
-    // Fetch analytics data
-    const analyticsData = await fetchAnalyticsData(supabase);
-    
-    // Build system prompt with real data
-    const systemPrompt = buildSystemPrompt(analyticsData);
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceRoleKey) return jsonResponse({ error: "Service temporarily unavailable" }, 503);
 
-    // Prepare messages
-    const messages = [
-      { role: "system", content: systemPrompt },
-      ...conversationHistory.slice(-10), // Keep last 10 messages for context
-      { role: "user", content: message }
-    ];
-
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages,
-        stream: true,
-      }),
+  try {
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
+    const analyticsData = await fetchAnalyticsData(adminClient);
+    const systemPrompt = buildSystemPrompt(analyticsData);
+    const gatewayRequest = {
+      model: "google/gemini-3-flash-preview",
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...parsed.data.conversationHistory,
+        { role: "user", content: parsed.data.message },
+      ],
+    } satisfies ChatRequest;
 
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limit exceeded. Silakan coba lagi dalam beberapa saat." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "Kredit AI habis. Silakan tambahkan kredit di pengaturan workspace." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(JSON.stringify({ error: "Gagal terhubung ke AI gateway" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    return new Response(response.body, {
-      headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+    const stream = await streamChatCompletion(gatewayRequest);
+    return stream.toResponse({
+      headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" },
     });
   } catch (error) {
-    console.error("AI Agent error:", error);
-    return new Response(JSON.stringify({ 
-      error: error instanceof Error ? error.message : "Unknown error" 
-    }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    if (error instanceof GatewayError) {
+      console.error("AI Gateway request failed", error.code, error.httpStatus, error.outcome, error.ids);
+      if (error.httpStatus === 429) {
+        return jsonResponse({ error: "Rate limit exceeded. Silakan coba lagi dalam beberapa saat." }, 429);
+      }
+      if (error.httpStatus === 402) {
+        return jsonResponse({ error: "Kredit AI habis. Silakan tambahkan kredit di pengaturan workspace." }, 402);
+      }
+    } else {
+      console.error("AI Agent request failed");
+    }
+    return jsonResponse({ error: "Gagal memproses permintaan AI." }, 500);
   }
 });

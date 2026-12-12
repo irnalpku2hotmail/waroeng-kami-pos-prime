@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from '@/hooks/use-toast';
 import { User, Phone, Mail, MapPin, Calendar } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface CustomerFormProps {
   customer?: any;
@@ -17,6 +18,8 @@ interface CustomerFormProps {
 
 const CustomerForm = ({ customer, onSuccess }: CustomerFormProps) => {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const canEditCustomerEmail = ['admin', 'manager'].includes(profile?.role || '');
   const [formData, setFormData] = useState({
     name: customer?.name || '',
     phone: customer?.phone || '',
@@ -29,8 +32,6 @@ const createCustomer = useMutation({
     mutationFn: async (data: any) => {
       const customerData = {
         ...data,
-        total_points: 0,
-        total_spent: 0
       };
 
       const { data: newCustomer, error } = await supabase
@@ -179,7 +180,11 @@ const createCustomer = useMutation({
                 value={formData.email}
                 onChange={(e) => handleInputChange('email', e.target.value)}
                 placeholder="Masukkan alamat email"
+                disabled={!!customer && !canEditCustomerEmail}
               />
+              {customer && !canEditCustomerEmail && (
+                <p className="text-xs text-muted-foreground">Perubahan email hanya dapat dilakukan admin atau manajer.</p>
+              )}
             </div>
 
             <div className="space-y-2">

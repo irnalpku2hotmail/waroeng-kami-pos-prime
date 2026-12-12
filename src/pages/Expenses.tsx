@@ -20,6 +20,7 @@ import ExpenseDetailsModal from '@/components/ExpenseDetailsModal';
 import ExpenseForm from '@/components/ExpenseForm';
 import ExpenseReceiptViewer from '@/components/expenses/ExpenseReceiptViewer';
 import PaginationComponent from '@/components/PaginationComponent';
+import { deleteExpenseReceiptFile } from '@/lib/expenseReceiptStorage';
 import { Database } from '@/integrations/supabase/types';
 
 type ExpenseCategory = Database['public']['Enums']['expense_category'];
@@ -103,8 +104,7 @@ const Expenses = () => {
       const { error } = await supabase.from('expenses').delete().eq('id', id);
       if (error) throw error;
       if (row?.receipt_url) {
-        const { deleteStorageFileByUrlAsync } = await import('@/utils/storageCleanup');
-        deleteStorageFileByUrlAsync(row.receipt_url);
+        await deleteExpenseReceiptFile(row.receipt_url);
       }
     },
     onSuccess: () => {

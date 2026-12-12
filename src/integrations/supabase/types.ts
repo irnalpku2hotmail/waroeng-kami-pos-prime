@@ -587,6 +587,59 @@ export type Database = {
           },
         ]
       }
+      point_exchange_action_requests: {
+        Row: {
+          created_at: string
+          customer_id: string
+          exchange_id: string | null
+          id: string
+          quantity: number
+          requested_by: string
+          reward_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          exchange_id?: string | null
+          id?: string
+          quantity: number
+          requested_by: string
+          reward_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          exchange_id?: string | null
+          id?: string
+          quantity?: number
+          requested_by?: string
+          reward_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "point_exchange_action_requests_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "point_exchange_action_requests_exchange_id_fkey"
+            columns: ["exchange_id"]
+            isOneToOne: false
+            referencedRelation: "point_exchanges"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "point_exchange_action_requests_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "rewards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       point_exchanges: {
         Row: {
           created_at: string
@@ -703,6 +756,39 @@ export type Database = {
             foreignKeyName: "point_transactions_transaction_id_fkey"
             columns: ["transaction_id"]
             isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pos_loyalty_award_requests: {
+        Row: {
+          created_at: string
+          id: string
+          points_awarded: number
+          requested_by: string
+          transaction_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          points_awarded?: number
+          requested_by: string
+          transaction_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          points_awarded?: number
+          requested_by?: string
+          transaction_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_loyalty_award_requests_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: true
             referencedRelation: "transactions"
             referencedColumns: ["id"]
           },
@@ -2181,6 +2267,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_pos_transaction_loyalty: {
+        Args: { p_transaction_id: string }
+        Returns: number
+      }
       approve_reward_redemption: {
         Args: { p_request_id: string; p_review_notes?: string }
         Returns: {
@@ -2428,6 +2518,29 @@ export type Database = {
           p_type: string
         }
         Returns: undefined
+      }
+      process_point_exchange: {
+        Args: { p_customer_id: string; p_quantity: number; p_reward_id: string }
+        Returns: {
+          created_at: string
+          customer_id: string
+          exchange_date: string
+          id: string
+          notes: string | null
+          points_used: number
+          processed_by: string
+          quantity: number
+          reward_id: string
+          status: string
+          total_points_cost: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "point_exchanges"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       reject_reward_redemption: {
         Args: { p_request_id: string; p_review_notes?: string }

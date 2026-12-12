@@ -12,6 +12,7 @@ import { CalendarDays, CreditCard, Gift, History, Printer, QrCode, ShoppingBag }
 import { toast } from '@/hooks/use-toast';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import PaginationComponent from '@/components/PaginationComponent';
+import { escapeHtml } from '@/lib/htmlEscaping';
 import {
   customerSummaryKey,
   fetchCustomerSummary,
@@ -163,12 +164,17 @@ const CustomerDetails = ({ customer, open, onOpenChange }: CustomerDetailsProps)
     const storeName = storeSettings?.store_name || 'LAPAU.ID';
     const storePhone = storeSettings?.phone || '';
     const storeAddress = storeSettings?.address || '';
+    const safeCustomerName = escapeHtml(customer.name);
+    const safeCustomerId = escapeHtml(customer.id);
+    const safeStoreName = escapeHtml(storeName);
+    const safeStorePhone = escapeHtml(storePhone);
+    const safeStoreAddress = escapeHtml(storeAddress);
 
     const memberCardHTML = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Member Card - ${customer.name}</title>
+          <title>Member Card - ${safeCustomerName}</title>
           <style>
             body { font-family: Arial, sans-serif; margin: 20px; }
             .card { 
@@ -194,14 +200,14 @@ const CustomerDetails = ({ customer, open, onOpenChange }: CustomerDetailsProps)
         <body>
           <div class="card">
             <div class="card-header">
-              <div class="store-name">${storeName}</div>
+              <div class="store-name">${safeStoreName}</div>
               <div style="font-size: 12px;">MEMBER CARD</div>
-              ${storePhone ? `<div class="store-info">${storePhone}</div>` : ''}
-              ${storeAddress ? `<div class="store-info">${storeAddress}</div>` : ''}
+              ${storePhone ? `<div class="store-info">${safeStorePhone}</div>` : ''}
+              ${storeAddress ? `<div class="store-info">${safeStoreAddress}</div>` : ''}
             </div>
             <div class="member-info">
-              <div class="member-name">${customer.name}</div>
-              <div class="member-code">ID: ${customer.id}</div>
+              <div class="member-name">${safeCustomerName}</div>
+              <div class="member-code">ID: ${safeCustomerId}</div>
               <div style="font-size: 10px;">Bergabung: ${new Date(customer.created_at).toLocaleDateString('id-ID')}</div>
             </div>
             <div class="qr-code">

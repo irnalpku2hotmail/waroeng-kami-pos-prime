@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { extractReceiptSettings } from '@/utils/receiptSettingsHelper';
 import { fetchOrderDetail, orderDetailKey } from '@/lib/adminQueries';
+import { escapeHtml } from '@/lib/htmlEscaping';
 
 interface OrderDetailsModalProps {
   order: any;
@@ -113,25 +114,27 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
     // Metode pengambilan bersumber dari delivery_method (fallback COD untuk order lama)
     const isPickupOrder = String(order.delivery_method || 'COD').toUpperCase() === 'PICKUP';
 
-    const paperWidth = receiptSettings.paper_size === '58mm' ? '58mm' : '80mm';
-    const contentWidth = receiptSettings.paper_size === '58mm' ? '50mm' : '70mm';
+    const paperSize = receiptSettings.paper_size === '58mm' ? '58mm' : '80mm';
+    const paperWidth = paperSize;
+    const contentWidth = paperSize === '58mm' ? '50mm' : '70mm';
+    const safeOrderNumber = escapeHtml(order.order_number);
 
     const receiptContent = `
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Kwitansi - ${order.order_number}</title>
+        <title>Kwitansi - ${safeOrderNumber}</title>
         <style>
           @media print {
             @page { 
               margin: 0; 
-              size: ${paperWidth} auto; 
+            size: ${paperWidth} auto; 
             }
             body { margin: 0; }
           }
           body {
             font-family: 'Courier New', monospace;
-            font-size: ${receiptSettings.paper_size === '58mm' ? '10px' : '12px'};
+            font-size: ${paperSize === '58mm' ? '10px' : '12px'};
             line-height: 1.4;
             margin: 0;
             padding: 5mm;
@@ -147,11 +150,11 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
             display: flex; 
             justify-content: space-between; 
             margin: 2px 0; 
-            font-size: ${receiptSettings.paper_size === '58mm' ? '9px' : '11px'};
+            font-size: ${paperSize === '58mm' ? '9px' : '11px'};
           }
           .total { 
             font-weight: bold; 
-            font-size: ${receiptSettings.paper_size === '58mm' ? '11px' : '14px'}; 
+            font-size: ${paperSize === '58mm' ? '11px' : '14px'}; 
           }
           .header { 
             margin-bottom: 15px; 
@@ -159,36 +162,36 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
           .footer { 
             margin-top: 15px; 
             text-align: center; 
-            font-size: ${receiptSettings.paper_size === '58mm' ? '8px' : '10px'}; 
+            font-size: ${paperSize === '58mm' ? '8px' : '10px'}; 
           }
           .product-name {
             font-weight: bold;
             margin-bottom: 2px;
           }
           .item-details {
-            font-size: ${receiptSettings.paper_size === '58mm' ? '8px' : '10px'};
+            font-size: ${paperSize === '58mm' ? '8px' : '10px'};
             color: #666;
           }
         </style>
       </head>
       <body>
         <div class="header center">
-          <div class="bold" style="font-size: ${receiptSettings.paper_size === '58mm' ? '12px' : '14px'};">${receiptSettings.store_name}</div>
-          <div>${receiptSettings.store_address}</div>
-          <div>Telp: ${receiptSettings.store_phone}</div>
-          ${receiptSettings.store_email ? `<div>Email: ${receiptSettings.store_email}</div>` : ''}
+          <div class="bold" style="font-size: ${paperSize === '58mm' ? '12px' : '14px'};">${escapeHtml(receiptSettings.store_name)}</div>
+          <div>${escapeHtml(receiptSettings.store_address)}</div>
+          <div>Telp: ${escapeHtml(receiptSettings.store_phone)}</div>
+          ${receiptSettings.store_email ? `<div>Email: ${escapeHtml(receiptSettings.store_email)}</div>` : ''}
         </div>
         
         ${receiptSettings.receipt_header ? `
           <div class="center" style="margin: 10px 0;">
-            <div style="font-style: italic;">${receiptSettings.receipt_header}</div>
+            <div style="font-style: italic;">${escapeHtml(receiptSettings.receipt_header)}</div>
           </div>
         ` : ''}
         
         <div class="separator"></div>
         
         <div>
-          <div><strong>No. Pesanan:</strong> ${order.order_number}</div>
+          <div><strong>No. Pesanan:</strong> ${safeOrderNumber}</div>
           <div><strong>Tanggal:</strong> ${new Date(order.order_date).toLocaleDateString('id-ID', {
             day: '2-digit',
             month: '2-digit', 
@@ -196,11 +199,11 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
             hour: '2-digit',
             minute: '2-digit'
           })}</div>
-          <div><strong>Pelanggan:</strong> ${order.customer_name}</div>
-          ${order.customer_phone ? `<div><strong>Telepon:</strong> ${order.customer_phone}</div>` : ''}
-          <div><strong>Status:</strong> ${getStatusBadge(order.status).props.children}</div>
+          <div><strong>Pelanggan:</strong> ${escapeHtml(order.customer_name)}</div>
+          ${order.customer_phone ? `<div><strong>Telepon:</strong> ${escapeHtml(order.customer_phone)}</div>` : ''}
+          <div><strong>Status:</strong> ${escapeHtml(getStatusBadge(order.status).props.children)}</div>
           <div><strong>Metode Pengambilan:</strong> ${isPickupOrder ? 'AMBIL DI TEMPAT' : 'COD'}</div>
-          <div><strong>Metode Pembayaran:</strong> ${String(order.payment_method || 'cod').toUpperCase()}</div>
+          <div><strong>Metode Pembayaran:</strong> ${escapeHtml(String(order.payment_method || 'cod').toUpperCase())}</div>
         </div>
         
         <div class="separator"></div>
@@ -208,7 +211,7 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
         <div class="bold">DETAIL PESANAN:</div>
         ${order.order_items?.map((item: any) => `
           <div style="margin: 8px 0;">
-            <div class="product-name">${item.products?.name || 'Produk'}</div>
+            <div class="product-name">${escapeHtml(item.products?.name || 'Produk')}</div>
             <div class="item">
               <span>${item.quantity} x Rp ${Number(item.unit_price).toLocaleString('id-ID')}</span>
               <span><strong>Rp ${Number(item.total_price).toLocaleString('id-ID')}</strong></span>
@@ -236,7 +239,7 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
           <div class="separator"></div>
           <div>
             <div class="bold">ALAMAT PENGIRIMAN:</div>
-            <div style="margin-top: 5px;">${order.customer_address}</div>
+            <div style="margin-top: 5px;">${escapeHtml(order.customer_address)}</div>
           </div>
         ` : ''}
         
@@ -244,14 +247,14 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
           <div class="separator"></div>
           <div>
             <div class="bold">CATATAN:</div>
-            <div style="margin-top: 5px;">${order.notes}</div>
+            <div style="margin-top: 5px;">${escapeHtml(order.notes)}</div>
           </div>
         ` : ''}
         
         ${receiptSettings.receipt_footer ? `
           <div class="separator"></div>
           <div class="center">
-            <div style="font-style: italic;">${receiptSettings.receipt_footer}</div>
+            <div style="font-style: italic;">${escapeHtml(receiptSettings.receipt_footer)}</div>
           </div>
         ` : ''}
         
@@ -259,7 +262,7 @@ const OrderDetailsModal = ({ order: orderSummary, open, onOpenChange }: OrderDet
           <div>Dicetak: ${new Date().toLocaleString('id-ID')}</div>
           ${receiptSettings.show_qr ? `
             <div style="margin-top: 10px;">
-              <div>QR Code: ${order.order_number}</div>
+              <div>QR Code: ${safeOrderNumber}</div>
             </div>
           ` : ''}
         </div>

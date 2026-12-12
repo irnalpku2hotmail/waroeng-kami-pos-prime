@@ -432,7 +432,7 @@ export const usePOS = () => {
         paid_amount: paymentType === 'cash' ? paymentAmount : getTotalAmount(),
         change_amount: paymentType === 'cash' ? getChangeAmount() : undefined,
         payment_method: paymentType === 'cash' ? 'Tunai' : paymentType === 'credit' ? 'Kredit' : 'Transfer',
-        points_earned: selectedCustomer && getTotalPointsEarned() > 0 ? getTotalPointsEarned() : undefined,
+        points_earned: Number(transaction.points_earned) > 0 ? Number(transaction.points_earned) : undefined,
         notes: paymentType === 'transfer' ? `Ref: ${transferReference}` : undefined,
       };
 
@@ -499,13 +499,16 @@ export const usePOS = () => {
       const { error: itemsError } = await supabase.from('transaction_items').insert(transactionItems);
       if (itemsError) throw itemsError;
 
-      // Only update customer if one was selected
-      if (selectedCustomer && pointsEarned > 0) {
-        const { error: customerError } = await supabase.from('customers').update({ total_points: selectedCustomer.total_points + pointsEarned, total_spent: (selectedCustomer.total_spent || 0) + totalAmount }).eq('id', selectedCustomer.id);
-        if (customerError) throw customerError;
-        await supabase.from('point_transactions').insert({ customer_id: selectedCustomer.id, transaction_id: transaction.id, points_change: pointsEarned, description: `Pembelian ${transactionNumber}` });
+      let awardedPoints = 0;
+      if (selectedCustomer) {
+        const { data: pointsResult, error: pointsError } = await supabase.rpc(
+          'apply_pos_transaction_loyalty',
+          { p_transaction_id: transaction.id },
+        );
+        if (pointsError) throw pointsError;
+        awardedPoints = Number(pointsResult) || 0;
       }
-      return transaction;
+      return { ...transaction, points_earned: awardedPoints };
     },
     onSuccess: (transaction) => {
       toast({ title: 'Transaksi Berhasil', description: `Transaksi ${transaction.transaction_number} berhasil diproses` });

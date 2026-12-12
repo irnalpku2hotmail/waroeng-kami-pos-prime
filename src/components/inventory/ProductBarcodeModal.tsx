@@ -3,6 +3,7 @@ import Barcode from 'react-barcode';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Printer } from 'lucide-react';
+import { escapeHtml } from '@/lib/htmlEscaping';
 
 interface ProductBarcodeModalProps {
   open: boolean;
@@ -17,11 +18,13 @@ const ProductBarcodeModal = ({ open, onOpenChange, product }: ProductBarcodeModa
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
+    const productName = escapeHtml(product.name);
+
     const barcodeHTML = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Print Barcode - ${product.name}</title>
+          <title>Print Barcode - ${productName}</title>
           <style>
             @media print {
               @page {
@@ -60,7 +63,7 @@ const ProductBarcodeModal = ({ open, onOpenChange, product }: ProductBarcodeModa
         </head>
         <body>
           <div class="barcode-container">
-            <div class="product-name">${product.name}</div>
+            <div class="product-name">${productName}</div>
             ${barcodeRef.current?.innerHTML || ''}
             <div class="product-price">Rp ${product.selling_price?.toLocaleString('id-ID')}</div>
           </div>

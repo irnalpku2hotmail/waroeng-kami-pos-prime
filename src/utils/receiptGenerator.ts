@@ -1,3 +1,5 @@
+import { escapeHtml } from '@/lib/htmlEscaping';
+
 export interface ReceiptSettings {
   store_name?: string;
   store_address?: string;
@@ -52,7 +54,8 @@ export const generateReceiptHTML = (
     show_cashier = true,
   } = settings;
 
-  const paperWidth = paper_size === '80mm' ? '302px' : '226px';
+  const safePaperSize = paper_size === '58mm' ? '58mm' : '80mm';
+  const paperWidth = safePaperSize === '80mm' ? '302px' : '226px';
   
   return `
     <!DOCTYPE html>
@@ -63,7 +66,7 @@ export const generateReceiptHTML = (
       <style>
         @media print {
           @page { 
-            size: ${paper_size} auto; 
+            size: ${safePaperSize} auto;
             margin: 0;
           }
           body { 
@@ -165,29 +168,29 @@ export const generateReceiptHTML = (
     </head>
     <body>
       <div class="header">
-        <div class="store-name">${store_name}</div>
+        <div class="store-name">${escapeHtml(store_name)}</div>
         <div class="store-info">
-          ${store_address}<br>
-          ${store_phone}
+          ${escapeHtml(store_address)}<br>
+          ${escapeHtml(store_phone)}
         </div>
       </div>
       
-      ${receipt_header ? `<div class="receipt-header">${receipt_header}</div>` : ''}
+      ${receipt_header ? `<div class="receipt-header">${escapeHtml(receipt_header)}</div>` : ''}
       
       <div class="transaction-info">
         ${data.delivery_method ? `<div>Metode Pengambilan: ${String(data.delivery_method).toUpperCase() === 'PICKUP' ? 'AMBIL DI TEMPAT' : 'COD'}</div>` : ''}
-        ${data.transaction_number ? `<div>No: ${data.transaction_number}</div>` : ''}
+        ${data.transaction_number ? `<div>No: ${escapeHtml(data.transaction_number)}</div>` : ''}
         <div>Tanggal: ${new Date(data.transaction_date).toLocaleString('id-ID')}</div>
-        ${data.customer_name ? `<div>Pelanggan: ${data.customer_name}</div>` : ''}
-        ${show_cashier && data.cashier_name ? `<div>Kasir: ${data.cashier_name}</div>` : ''}
+        ${data.customer_name ? `<div>Pelanggan: ${escapeHtml(data.customer_name)}</div>` : ''}
+        ${show_cashier && data.cashier_name ? `<div>Kasir: ${escapeHtml(data.cashier_name)}</div>` : ''}
       </div>
       
       <div class="items">
         ${data.items.map(item => `
           <div class="item">
-            <div class="item-name">${item.name}</div>
+            <div class="item-name">${escapeHtml(item.name)}</div>
             <div class="item-details">
-              <span>${item.quantity} ${item.unit_name || item.unit_abbreviation || ''} x Rp ${item.unit_price.toLocaleString('id-ID')}</span>
+              <span>${item.quantity} ${escapeHtml(item.unit_name || item.unit_abbreviation || '')} x Rp ${item.unit_price.toLocaleString('id-ID')}</span>
               <span>Rp ${item.total_price.toLocaleString('id-ID')}</span>
             </div>
           </div>
@@ -232,7 +235,7 @@ export const generateReceiptHTML = (
           ${data.payment_method ? `
             <div class="total-row">
               <span>Metode:</span>
-              <span>${data.payment_method}</span>
+            <span>${escapeHtml(data.payment_method)}</span>
             </div>
           ` : ''}
         </div>
@@ -249,12 +252,12 @@ export const generateReceiptHTML = (
       
       ${data.notes ? `
         <div class="payment-info">
-          <div>Catatan: ${data.notes}</div>
+          <div>Catatan: ${escapeHtml(data.notes)}</div>
         </div>
       ` : ''}
       
       <div class="footer">
-        ${receipt_footer}
+        ${escapeHtml(receipt_footer)}
       </div>
     </body>
     </html>
