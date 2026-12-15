@@ -13,10 +13,11 @@ import ProductSearchModal from './ProductSearchModal';
 
 interface FlashSaleItemsManagerProps {
   flashSaleId?: string;
+  canManageFlashSales: boolean;
   onItemsChange?: () => void;
 }
 
-const FlashSaleItemsManager = ({ flashSaleId, onItemsChange }: FlashSaleItemsManagerProps) => {
+const FlashSaleItemsManager = ({ flashSaleId, canManageFlashSales, onItemsChange }: FlashSaleItemsManagerProps) => {
   const [showProductSearch, setShowProductSearch] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const queryClient = useQueryClient();
@@ -190,10 +191,12 @@ const FlashSaleItemsManager = ({ flashSaleId, onItemsChange }: FlashSaleItemsMan
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>Produk Flash Sale</CardTitle>
-          <Button onClick={() => setShowProductSearch(true)} size="sm">
-            <Plus className="h-4 w-4 mr-2" />
-            Tambah Produk
-          </Button>
+          {canManageFlashSales && (
+            <Button onClick={() => setShowProductSearch(true)} size="sm">
+              <Plus className="h-4 w-4 mr-2" />
+              Tambah Produk
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -241,7 +244,7 @@ const FlashSaleItemsManager = ({ flashSaleId, onItemsChange }: FlashSaleItemsMan
                     </TableCell>
                     <TableCell>{formatCurrency(item.original_price)}</TableCell>
                     <TableCell>
-                      {editingItem?.id === item.id ? (
+                      {canManageFlashSales && editingItem?.id === item.id ? (
                         <form 
                           onSubmit={(e) => {
                             e.preventDefault();
@@ -293,14 +296,14 @@ const FlashSaleItemsManager = ({ flashSaleId, onItemsChange }: FlashSaleItemsMan
                       {formatCurrency(item.sale_price)}
                     </TableCell>
                     <TableCell>
-                      {editingItem?.id === item.id ? (
+                      {canManageFlashSales && editingItem?.id === item.id ? (
                         <span className="text-xs text-gray-500">Edit di atas</span>
                       ) : (
                         item.stock_quantity
                       )}
                     </TableCell>
                     <TableCell>
-                      {editingItem?.id === item.id ? (
+                      {canManageFlashSales && editingItem?.id === item.id ? (
                         <span className="text-xs text-gray-500">Edit di atas</span>
                       ) : (
                         item.max_quantity_per_customer
@@ -308,26 +311,28 @@ const FlashSaleItemsManager = ({ flashSaleId, onItemsChange }: FlashSaleItemsMan
                     </TableCell>
                     <TableCell>{item.sold_quantity}</TableCell>
                     <TableCell>
-                      <div className="flex gap-2">
-                        {editingItem?.id === item.id ? null : (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setEditingItem(item)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => deleteFlashSaleItem.mutate(item.id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                      {canManageFlashSales && (
+                        <div className="flex gap-2">
+                          {editingItem?.id === item.id ? null : (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setEditingItem(item)}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => deleteFlashSaleItem.mutate(item.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -337,12 +342,14 @@ const FlashSaleItemsManager = ({ flashSaleId, onItemsChange }: FlashSaleItemsMan
         </CardContent>
       </Card>
 
-      <ProductSearchModal
-        open={showProductSearch}
-        onOpenChange={setShowProductSearch}
-        onSelectProduct={handleSelectProduct}
-        flashSaleId={flashSaleId}
-      />
+      {canManageFlashSales && (
+        <ProductSearchModal
+          open={showProductSearch}
+          onOpenChange={setShowProductSearch}
+          onSelectProduct={handleSelectProduct}
+          flashSaleId={flashSaleId}
+        />
+      )}
     </div>
   );
 };

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { canManagePricingAndPromotions } from '@/lib/pricingPermissions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +25,8 @@ import PaginationComponent from '@/components/PaginationComponent';
 const ITEMS_PER_PAGE = 10;
 
 const FlashSales = () => {
+  const { profile } = useAuth();
+  const canManageFlashSales = canManagePricingAndPromotions(profile?.role);
   const [open, setOpen] = useState(false);
   const [editFlashSale, setEditFlashSale] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -236,13 +240,15 @@ const FlashSales = () => {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h1 className="text-xl md:text-3xl font-bold text-blue-800">Flash Sales</h1>
           <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button onClick={resetForm} size="sm" className="text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">
-                <Plus className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
-                <span className="hidden sm:inline">Tambah Flash Sale</span>
-                <span className="sm:hidden">Tambah</span>
-              </Button>
-            </DialogTrigger>
+            {canManageFlashSales && (
+              <DialogTrigger asChild>
+                <Button onClick={resetForm} size="sm" className="text-xs md:text-sm px-2 md:px-4 py-1.5 md:py-2">
+                  <Plus className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
+                  <span className="hidden sm:inline">Tambah Flash Sale</span>
+                  <span className="sm:hidden">Tambah</span>
+                </Button>
+              </DialogTrigger>
+            )}
             <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden w-[95vw] md:w-auto">
               <DialogHeader>
                 <DialogTitle>{editFlashSale ? 'Edit Flash Sale' : 'Tambah Flash Sale Baru'}</DialogTitle>
@@ -325,6 +331,7 @@ const FlashSales = () => {
                 <TabsContent value="items" className="space-y-4 max-h-[60vh] overflow-y-auto">
                   <FlashSaleItemsManager 
                     flashSaleId={editFlashSale?.id}
+                    canManageFlashSales={canManageFlashSales}
                     onItemsChange={() => {
                       queryClient.invalidateQueries({ queryKey: ['flash-sales'] });
                     }}
@@ -438,20 +445,24 @@ const FlashSales = () => {
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleEdit(flashSale)}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleDeleteFlashSale(flashSale.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {canManageFlashSales && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleEdit(flashSale)}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleDeleteFlashSale(flashSale.id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>

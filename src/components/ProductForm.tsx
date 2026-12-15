@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +16,7 @@ const BarcodeScanner = lazy(() => import('@/components/BarcodeScanner'));
 import TagInput from '@/components/TagInput';
 import { OPTIMIZED_CACHE_CONTROL } from '@/utils/imageOptimization';
 import { compressImageToMaxSize, MAX_BYTES, COMPRESSION_FAILED_MESSAGE, formatBytes } from '@/lib/imageCompression';
+import { canManagePricingAndPromotions } from '@/lib/pricingPermissions';
 
 
 interface PriceVariant {
@@ -38,6 +40,8 @@ interface ProductFormProps {
 }
 
 const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
+  const { profile } = useAuth();
+  const canManagePriceVariants = canManagePricingAndPromotions(profile?.role);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -226,8 +230,8 @@ const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
         
         if (error) throw error;
 
-        // Update price variants
-        if (priceVariants.length > 0) {
+        // Keep price variants unchanged for roles that cannot manage prices.
+        if (canManagePriceVariants && priceVariants.length > 0) {
           // Delete existing variants
           await supabase
             .from('price_variants')
@@ -282,8 +286,8 @@ const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
         
         if (error) throw error;
 
-        // Insert price variants
-        if (priceVariants.length > 0) {
+        // Only authorized roles can add price variants.
+        if (canManagePriceVariants && priceVariants.length > 0) {
           const variants = priceVariants.map(pv => ({
             product_id: newProduct.id,
             name: pv.name,
@@ -659,13 +663,20 @@ const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
         <CardHeader>
           <CardTitle className="flex justify-between items-center">
             Varian Harga Jual (Berdasarkan Pembelian Minimum)
-            <Button type="button" variant="outline" size="sm" onClick={addPriceVariant}>
-              <Plus className="h-4 w-4 mr-2" />
-              Tambah Varian
-            </Button>
+            {canManagePriceVariants && (
+              <Button type="button" variant="outline" size="sm" onClick={addPriceVariant}>
+                <Plus className="h-4 w-4 mr-2" />
+                Tambah Varian
+              </Button>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {!canManagePriceVariants && (
+            <p className="mb-3 text-sm text-muted-foreground">
+              Hanya admin atau manajer yang dapat mengubah varian harga.
+            </p>
+          )}
           {priceVariants.length === 0 ? (
             <p className="text-gray-500 text-center py-4">Belum ada varian harga</p>
           ) : (
@@ -678,6 +689,7 @@ const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
                       value={variant.name}
                       onChange={(e) => updatePriceVariant(index, 'name', e.target.value)}
                       placeholder="Contoh: Grosir"
+                      disabled={!canManagePriceVariants}
                     />
                   </div>
                   <div className="flex-1">
@@ -688,6 +700,7 @@ const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
                       onChange={(e) => updatePriceVariant(index, 'minimum_quantity', parseInt(e.target.value) || 1)}
                       placeholder="1"
                       min="1"
+                      disabled={!canManagePriceVariants}
                     />
                   </div>
                   <div className="flex-1">
@@ -699,16 +712,19 @@ const ProductForm = ({ product, onClose, onSuccess }: ProductFormProps) => {
                       placeholder="0"
                       min="0"
                       step="0.01"
+                      disabled={!canManagePriceVariants}
                     />
                   </div>
-                  <Button 
-                    type="button" 
-                    variant="destructive" 
-                    size="sm"
-                    onClick={() => removePriceVariant(index)}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
+                  {canManagePriceVariants && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => removePriceVariant(index)}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
