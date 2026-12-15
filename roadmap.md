@@ -6,3 +6,4 @@
 - [x] Preserve OAuth authorization through login and signup with validated local redirects.
 - [ ] Deploy the generated MCP function and republish; the project owner must deploy it.
 - [x] Restrict product price variants and Flash Sale price/campaign changes to admins and managers.
+- [ ] Enable leaked-password protection for the external Supabase project's Email provider in its dashboard.
