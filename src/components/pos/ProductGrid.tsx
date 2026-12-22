@@ -1,8 +1,14 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Package } from 'lucide-react';
 import { getImageUrl } from '@/hooks/usePOS';
+import {
+  isIntentionalMobileTap,
+  registerMobileProductTap,
+  MOBILE_TAP_MOVEMENT_THRESHOLD,
+  type MobileProductTap,
+} from '@/lib/posProductTaps';
 import ProductQuickViewModal from './ProductQuickViewModal';
 
 interface ProductGridProps {
@@ -13,40 +19,69 @@ interface ProductGridProps {
 
 const ProductGrid: React.FC<ProductGridProps> = ({ products, isLoading, addToCart }) => {
   const [quickViewProduct, setQuickViewProduct] = useState<any | null>(null);
-  const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const isLongPressRef = useRef(false);
+  const pointerStartRef = useRef<{
+    productId: string;
+    pointerId: number;
+    pointerType: string;
+    x: number;
+    y: number;
+    startedAt: number;
+  } | null>(null);
+  const previousMobileTapRef = useRef<MobileProductTap | null>(null);
 
-  const handleTouchStart = useCallback((product: any) => {
-    isLongPressRef.current = false;
-    longPressTimerRef.current = setTimeout(() => {
-      isLongPressRef.current = true;
-      setQuickViewProduct(product);
-    }, 500); // 500ms for long press
-  }, []);
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>, product: any) => {
+    if (!e.isPrimary) return;
+    pointerStartRef.current = {
+      productId: String(product.id),
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      x: e.clientX,
+      y: e.clientY,
+      startedAt: Date.now(),
+    };
+  };
 
-  const handleTouchEnd = useCallback((product: any) => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (!start || start.pointerType !== 'touch' || start.pointerId !== e.pointerId) return;
+
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > MOBILE_TAP_MOVEMENT_THRESHOLD) {
+      pointerStartRef.current = null;
+      previousMobileTapRef.current = null;
     }
-    // If it wasn't a long press, add to cart
-    if (!isLongPressRef.current) {
-      addToCart(product, 1);
-    }
-  }, [addToCart]);
+  };
 
-  const handleTouchCancel = useCallback(() => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-    isLongPressRef.current = false;
-  }, []);
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>, product: any) => {
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (!start || start.pointerId !== e.pointerId || start.productId !== String(product.id)) return;
 
-  const handleContextMenu = useCallback((e: React.MouseEvent, product: any) => {
+    if (start.pointerType !== 'touch') {
+      if (e.button === 0) addToCart(product, 1);
+      return;
+    }
+
+    const now = Date.now();
+    if (!isIntentionalMobileTap(start.x, start.y, e.clientX, e.clientY, now - start.startedAt)) {
+      previousMobileTapRef.current = null;
+      return;
+    }
+
+    const result = registerMobileProductTap(previousMobileTapRef.current, String(product.id), now);
+    previousMobileTapRef.current = result.nextTap;
+    if (result.shouldAdd) addToCart(product, 1);
+  };
+
+  const handlePointerCancel = () => {
+    pointerStartRef.current = null;
+    previousMobileTapRef.current = null;
+  };
+
+  const handleContextMenu = (e: React.MouseEvent, product: any) => {
     e.preventDefault();
+    if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) return;
     setQuickViewProduct(product);
-  }, []);
+  };
 
   if (isLoading) {
     return <div className="col-span-full text-center py-8">Loading...</div>;
@@ -69,13 +104,11 @@ const ProductGrid: React.FC<ProductGridProps> = ({ products, isLoading, addToCar
           return (
             <Card 
               key={product.id} 
-              className="cursor-pointer hover:shadow-md transition-shadow select-none"
-              onTouchStart={() => handleTouchStart(product)}
-              onTouchEnd={() => handleTouchEnd(product)}
-              onTouchCancel={handleTouchCancel}
-              onMouseDown={() => handleTouchStart(product)}
-              onMouseUp={() => handleTouchEnd(product)}
-              onMouseLeave={handleTouchCancel}
+              className="cursor-pointer touch-pan-y hover:shadow-md transition-shadow select-none"
+              onPointerDown={(e) => handlePointerDown(e, product)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={(e) => handlePointerUp(e, product)}
+              onPointerCancel={handlePointerCancel}
               onContextMenu={(e) => handleContextMenu(e, product)}
             >
               <CardContent className="p-1.5">
